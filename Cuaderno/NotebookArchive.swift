@@ -17,6 +17,10 @@ struct NotebookArchive: Codable {
     var templates: [String: Data]
     /// Imágenes, vídeos y fotogramas por nombre de fichero.
     var media: [String: Data]? = nil
+    /// Copia de la tinta y del texto reconocido en formato abierto, por id de hoja, para que la versión
+    /// web (que no sabe leer `PKDrawing`) pueda enseñarla, buscarla y leerla. Es solo de lectura: la
+    /// tinta de verdad sigue en `drawings`. Opcional: los ficheros sin esto se abren igual.
+    var web: [String: WebPage]? = nil
     /// Cuándo y desde qué aparato se guardó en iCloud.
     var savedAt: Date? = nil
     var savedBy: String? = nil
@@ -51,6 +55,45 @@ struct NotebookArchive: Codable {
             data = try? Data(contentsOf: readable)
         }
         return data
+    }
+}
+
+/// Lo que la web necesita de una hoja: sus trazos y el texto que la app reconoció.
+/// La lectura es tolerante: un fallo aquí nunca debe impedir abrir el cuaderno.
+struct WebPage: Codable {
+    var strokes: [WebStroke] = []
+    /// Lo escrito a mano, reconocido por la app (vacío si no se ha reconocido todavía).
+    var ink: String = ""
+    /// Texto de la imagen de plantilla (OCR).
+    var image: String = ""
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        strokes = (try? c.decodeIfPresent([WebStroke].self, forKey: .strokes)) ?? []
+        ink = (try? c.decodeIfPresent(String.self, forKey: .ink)) ?? ""
+        image = (try? c.decodeIfPresent(String.self, forKey: .image)) ?? ""
+    }
+}
+
+/// Un trazo: tipo de tinta, color RGBA (0...1) y puntos planos [x, y, grosor, x, y, grosor…].
+struct WebStroke: Codable {
+    var ink: String = "pen"
+    var color: [Double] = [0, 0, 0, 1]
+    var points: [Double] = []
+
+    init(ink: String, color: [Double], points: [Double]) {
+        self.ink = ink
+        self.color = color
+        self.points = points
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        ink = (try? c.decodeIfPresent(String.self, forKey: .ink)) ?? "pen"
+        color = (try? c.decodeIfPresent([Double].self, forKey: .color)) ?? [0, 0, 0, 1]
+        points = (try? c.decodeIfPresent([Double].self, forKey: .points)) ?? []
     }
 }
 

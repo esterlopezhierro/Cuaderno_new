@@ -120,6 +120,13 @@ final class SearchIndex: ObservableObject {
     func attach(_ store: LibraryStore) {
         guard self.store == nil else { return }
         self.store = store
+        store.recognizedText = { [weak self] notebook, page in
+            guard let self else { return ("", "") }
+            return (
+                self.disk.pages[page.id]?.inkText ?? "",
+                page.templateFile.flatMap { self.disk.templates[Self.templateKey($0, notebook.languageCode)] } ?? ""
+            )
+        }
 
         // Cambios de estructura o de texto: se sincroniza cuando se deja de escribir un momento.
         store.$notebooks

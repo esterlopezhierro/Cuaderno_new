@@ -595,6 +595,33 @@ final class LibraryStore: ObservableObject {
 
     // MARK: Ficheros .cuaderno
 
+    /// Texto reconocido de una hoja (lo conecta `SearchIndex`): lo escrito a mano y el de la imagen.
+    var recognizedText: ((_ notebook: Notebook, _ page: NotePage) -> (ink: String, image: String))?
+
+    /// Trazos de una hoja en formato abierto para la versión web.
+    private func webStrokes(_ drawing: PKDrawing) -> [WebStroke] {
+        let light = UITraitCollection(userInterfaceStyle: .light)
+        var result: [WebStroke] = []
+        for stroke in drawing.strokes {
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            stroke.ink.color.resolvedColor(with: light).getRed(&r, green: &g, blue: &b, alpha: &a)
+            var points: [Double] = []
+            for point in stroke.path.interpolatedPoints(by: .distance(3)) {
+                let location = point.location.applying(stroke.transform)
+                points.append((Double(location.x) * 10).rounded() / 10)
+                points.append((Double(location.y) * 10).rounded() / 10)
+                points.append((Double(point.size.width) * 10).rounded() / 10)
+            }
+            guard !points.isEmpty else { continue }
+            result.append(WebStroke(
+                ink: stroke.ink.inkType.rawValue,
+                color: [Double(r), Double(g), Double(b), Double(a)],
+                points: points
+            ))
+        }
+        return result
+    }
+
     /// Empaqueta un cuaderno entero (editable) en un `.cuaderno`.
     func archive(_ nb: Notebook) -> NotebookArchive {
         let pages = nb.sections.flatMap(\.pages)
@@ -614,7 +641,17 @@ final class LibraryStore: ObservableObject {
             media[item.file] = try? Data(contentsOf: mediaURL(item.file))
             media[item.imageFile] = try? Data(contentsOf: mediaURL(item.imageFile))
         }
-        return NotebookArchive(notebook: nb, drawings: drawings, templates: templates, media: media)
+        var web: [String: WebPage] = [:]
+        for page in pages {
+            var entry = WebPage()
+            if drawings[page.id.uuidString] != nil { entry.strokes = webStrokes(loadDrawing(page.id)) }
+            if let text = recognizedText?(nb, page) {
+                entry.ink = text.ink
+                entry.image = text.image
+            }
+            if !entry.strokes.isEmpty || !entry.ink.isEmpty || !entry.image.isEmpty { web[page.id.uuidString] = entry }
+        }
+        return NotebookArchive(notebook: nb, drawings: drawings, templates: templates, media: media, web: web)
     }
 
     /// Mete en la biblioteca un cuaderno leído de un fichero. Con `asCopy` entra con ids nuevos
