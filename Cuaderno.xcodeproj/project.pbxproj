@@ -30,7 +30,7 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		19FABB4030CBF45300204739 /* Exceptions for "Cuaderno" folder in "Cuaderno" target */ = {
+		19AC3C8630D66EA100B007D6 /* Exceptions for "Cuaderno" folder in "Cuaderno" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
@@ -43,7 +43,7 @@
 		19FABACF30CBECA500204739 /* Cuaderno */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
-				19FABB4030CBF45300204739 /* Exceptions for "Cuaderno" folder in "Cuaderno" target */,
+				19AC3C8630D66EA100B007D6 /* Exceptions for "Cuaderno" folder in "Cuaderno" target */,
 			);
 			path = Cuaderno;
 			sourceTree = "<group>";

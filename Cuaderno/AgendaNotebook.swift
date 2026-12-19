@@ -51,6 +51,8 @@ enum AgendaCalendar {
         var c = Calendar.current
         c.firstWeekday = 2
         c.minimumDaysInFirstWeek = 4
+        // La app no está traducida, así que el sistema le daría los meses en inglés: los queremos en español.
+        c.locale = Locale(identifier: "es_ES")
         return c
     }
 
@@ -284,9 +286,13 @@ extension LibraryStore {
         var sections: [NotebookSection] = []
 
         func template(_ info: AgendaPageInfo) -> NotePage? {
-            let renderer = ImageRenderer(content: AgendaPageArt(info: info, size: size))
-            renderer.scale = 2
-            guard let image = renderer.uiImage, let file = importTemplate(image, maxDimension: 2480) else { return nil }
+            let file: String? = autoreleasepool {
+                let renderer = ImageRenderer(content: AgendaPageArt(info: info, size: size))
+                renderer.scale = 2
+                guard let image = renderer.uiImage else { return nil }
+                return importTemplate(image, maxDimension: 2480)
+            }
+            guard let file else { return nil }
             var page = NotePage(templateFile: file)
             page.agenda = info
             return page
@@ -295,6 +301,7 @@ extension LibraryStore {
         let first = min(max(fromMonth, 1), 12)
         let last = max(first, min(toMonth, 12))
         for month in first...last {
+            // Se deja respirar a la app entre mes y mes: sin esto, las imágenes se acumulan en memoria y fallan las últimas.
             await Task.yield()
             var pages: [NotePage] = []
             if month == first, var cover = template(AgendaPageInfo(year: year, month: month, side: .cover)) {
@@ -619,7 +626,19 @@ struct AgendaMarkersLayer: View {
             busyID = entry.id
             var text = ""
             if !entry.textStrokes.isEmpty {
-                let lines = await HandwritingRecognizer.recognize(PKDrawing(strokes: entry.textStrokes), language: language)
+                // Si no se entiende lo escrito (o tarda demasiado), la entrada se abre igual, con el título vacío.
+                let drawing = PKDrawing(strokes: entry.textStrokes)
+                let lang = language
+                let lines = await withTaskGroup(of: [String].self, returning: [String].self) { group in
+                    group.addTask { await HandwritingRecognizer.recognize(drawing, language: lang) }
+                    group.addTask {
+                        try? await Task.sleep(nanoseconds: 4_000_000_000)
+                        return []
+                    }
+                    let first = await group.next() ?? []
+                    group.cancelAll()
+                    return first
+                }
                 text = lines.joined(separator: " ")
             }
             busyID = nil
@@ -784,8 +803,9 @@ struct NewAgendaSheet: View {
             )
             isCreating = false
             if let id {
-                dismiss()
+                // Primero se avisa y luego se cierra; quien abre el cuaderno espera a que la hoja se haya cerrado.
                 onCreated(id)
+                dismiss()
             } else {
                 failed = true
             }

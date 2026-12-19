@@ -379,19 +379,19 @@ struct NotebookEditorView: View {
                 )
                 .id(section.id)
             }
-        }
-        .animation(.default, value: showPanel)
-        .environment(\.openAgendaEntry, { agendaRequest = $0 })
-        .inspector(isPresented: Binding(
-            get: { agendaRequest != nil },
-            set: { if !$0 { agendaRequest = nil } }
-        )) {
+
+            // Panel de la agenda (a la derecha): solo existe mientras hay una entrada abierta.
             if let request = agendaRequest {
+                Divider()
                 AgendaEntryPanel(request: request, onClose: { agendaRequest = nil })
                     .id(request.id)
-                    .inspectorColumnWidth(min: 340, ideal: 400, max: 520)
+                    .frame(width: 400)
+                    .transition(.move(edge: .trailing))
             }
         }
+        .animation(.default, value: showPanel)
+        .animation(.default, value: agendaRequest?.id)
+        .environment(\.openAgendaEntry, { agendaRequest = $0 })
         .onChange(of: zoom) { _, _ in customScale = nil }
         .navigationTitle(nb.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -455,10 +455,10 @@ struct NotebookEditorView: View {
             Text("Las hojas nuevas usarán la plantilla si eliges todo el cuaderno.")
         }
         .background(
-            Color.clear.confirmationDialog(
+            // Un aviso en el centro de la pantalla: el cuadro emergente de confirmación salía arriba, fuera de vista.
+            Color.clear.alert(
                 deleteTitle,
                 isPresented: Binding(get: { deleteTarget != nil }, set: { if !$0 { deleteTarget = nil } }),
-                titleVisibility: .visible,
                 presenting: deleteTarget
             ) { target in
                 Button("Eliminar", role: .destructive) {

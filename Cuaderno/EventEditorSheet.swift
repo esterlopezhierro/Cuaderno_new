@@ -90,8 +90,77 @@ struct EventEditorSheet: View {
         draft.isAllDay ? [.date] : [.date, .hourAndMinute]
     }
 
+    /// En un panel lateral (con `onClose`) no lleva su propia barra de navegación: una dentro de otra daba problemas.
     var body: some View {
-        NavigationStack {
+        if onClose != nil { embedded } else { sheet }
+    }
+
+    private var title: String { editing == nil ? "Nueva entrada" : "Editar evento" }
+
+    private var canSave: Bool { !draft.title.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    private func save() {
+        if let saved = agenda.saveEvent(draft, editing: editing) {
+            onSaved?(saved)
+            close()
+        } else {
+            saveFailed = true
+        }
+    }
+
+    private var embedded: some View {
+        withEditorModifiers(
+            VStack(spacing: 0) {
+                HStack {
+                    Button("Cancelar") { close() }
+                    Spacer()
+                    Text(title).font(.headline)
+                    Spacer()
+                    Button("Guardar") { save() }
+                        .fontWeight(.semibold)
+                        .disabled(!canSave)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                Divider()
+                formBody
+            }
+        )
+    }
+
+    private var sheet: some View {
+        withEditorModifiers(
+            NavigationStack {
+                formBody
+                    .navigationTitle(title)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { close() } }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Guardar") { save() }.disabled(!canSave)
+                        }
+                    }
+            }
+        )
+        .presentationDetents([.large])
+    }
+
+    private func withEditorModifiers<Content: View>(_ content: Content) -> some View {
+        content
+            .onAppear {
+                if let editing { draft.colorHex = agenda.colorHex(for: editing) }
+            }
+            .onChange(of: draft.start) { _, new in
+                // El final nunca queda antes del inicio.
+                if draft.end < new { draft.end = new }
+            }
+            .eventDeletion($pendingDelete, onDeleted: { close() }, onFailed: { saveFailed = true })
+            .alert("No se pudo hacer el cambio en el calendario", isPresented: $saveFailed) {
+                Button("Vale", role: .cancel) {}
+            }
+    }
+
+    private var formBody: some View {
             Form {
                 Section("Título") {
                     TextField("¿Qué quieres recordar?", text: $draft.title)
@@ -156,35 +225,6 @@ struct EventEditorSheet: View {
                     }
                 }
             }
-            .navigationTitle(editing == nil ? "Nueva entrada" : "Editar evento")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { close() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Guardar") {
-                        if let saved = agenda.saveEvent(draft, editing: editing) {
-                            onSaved?(saved)
-                            close()
-                        } else {
-                            saveFailed = true
-                        }
-                    }
-                    .disabled(draft.title.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-            }
-            .onAppear {
-                if let editing { draft.colorHex = agenda.colorHex(for: editing) }
-            }
-            .onChange(of: draft.start) { _, new in
-                // El final nunca queda antes del inicio.
-                if draft.end < new { draft.end = new }
-            }
-            .eventDeletion($pendingDelete, onDeleted: { close() }, onFailed: { saveFailed = true })
-            .alert("No se pudo hacer el cambio en el calendario", isPresented: $saveFailed) {
-                Button("Vale", role: .cancel) {}
-            }
-        }
-        .presentationDetents([.large])
     }
 
     /// Color del calendario elegido.

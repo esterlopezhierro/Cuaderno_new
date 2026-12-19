@@ -19,6 +19,7 @@ struct LibraryView: View {
 
     @State private var showNewSheet = false
     @State private var showNewAgenda = false
+    @State private var createdAgenda: UUID?
     @State private var showPDFImporter = false
     @State private var showArchiveImporter = false
     @State private var showCategoryOrder = false
@@ -118,8 +119,15 @@ struct LibraryView: View {
             .sheet(isPresented: $showNewSheet) {
                 NewNotebookSheet(initialCategory: currentCategory)
             }
-            .sheet(isPresented: $showNewAgenda) {
-                NewAgendaSheet(category: currentCategory) { id in path = [id] }
+            // El cuaderno nuevo se abre en `onDismiss`, cuando la hoja ya se ha cerrado del todo:
+            // abrirlo mientras se cierra la dejaba colgada en pantalla.
+            .sheet(isPresented: $showNewAgenda, onDismiss: {
+                if let id = createdAgenda {
+                    createdAgenda = nil
+                    path = [id]
+                }
+            }) {
+                NewAgendaSheet(category: currentCategory) { id in createdAgenda = id }
             }
             .fileImporter(isPresented: $showPDFImporter, allowedContentTypes: [.pdf]) { result in
                 guard case .success(let url) = result else { return }
