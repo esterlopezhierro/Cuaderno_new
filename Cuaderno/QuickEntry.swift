@@ -12,6 +12,11 @@ enum QuickEntry {
         pattern: #"(?i)\ba\s+las\s+([01]?\d|2[0-3])(?:\s*h(?:oras)?)?\b"#
     )
 
+    // "21h", "9 horas"
+    private static let bareHour = try! NSRegularExpression(
+        pattern: #"(?i)\b([01]?\d|2[0-3])\s*h(?:oras)?\b"#
+    )
+
     static func draft(from text: String, day: Date, calendar: Calendar) -> EventDraft {
         let original = text.trimmingCharacters(in: .whitespacesAndNewlines)
         var draft = EventDraft(start: calendar.startOfDay(for: day))
@@ -19,7 +24,7 @@ enum QuickEntry {
 
         let ns = original as NSString
         let full = NSRange(location: 0, length: ns.length)
-        guard let match = withMinutes.firstMatch(in: original, range: full) ?? hourOnly.firstMatch(in: original, range: full),
+        guard let match = withMinutes.firstMatch(in: original, range: full) ?? hourOnly.firstMatch(in: original, range: full) ?? bareHour.firstMatch(in: original, range: full),
               let hour = Int(ns.substring(with: match.range(at: 1))) else { return draft }
         let minute = match.numberOfRanges > 2 && match.range(at: 2).location != NSNotFound
             ? Int(ns.substring(with: match.range(at: 2))) ?? 0

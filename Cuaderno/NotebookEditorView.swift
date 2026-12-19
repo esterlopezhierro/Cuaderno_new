@@ -238,6 +238,8 @@ struct NotebookEditorView: View {
 
     @State private var selectedSectionID: UUID?
     @State private var selectedPageID: UUID?
+    /// Entrada de la agenda abierta en el panel de la derecha.
+    @State private var agendaRequest: AgendaEntryRequest?
     @State private var mode: EditorMode = .pencil
     @State private var zoom: ZoomLevel = .fit
     /// Zoom libre con el pellizco; al elegir un nivel del menú se descarta.
@@ -379,6 +381,17 @@ struct NotebookEditorView: View {
             }
         }
         .animation(.default, value: showPanel)
+        .environment(\.openAgendaEntry, { agendaRequest = $0 })
+        .inspector(isPresented: Binding(
+            get: { agendaRequest != nil },
+            set: { if !$0 { agendaRequest = nil } }
+        )) {
+            if let request = agendaRequest {
+                AgendaEntryPanel(request: request, onClose: { agendaRequest = nil })
+                    .id(request.id)
+                    .inspectorColumnWidth(min: 340, ideal: 400, max: 520)
+            }
+        }
         .onChange(of: zoom) { _, _ in customScale = nil }
         .navigationTitle(nb.title)
         .navigationBarTitleDisplayMode(.inline)

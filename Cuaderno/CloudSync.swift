@@ -404,7 +404,12 @@ struct SyncSheet: View {
                 .buttonStyle(.borderedProminent)
                 .tint(.orange)
             case .upToDate:
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                // Igual en los dos sitios, pero se puede volver a escribir (p. ej. para que la web vea la letra a mano).
+                HStack(spacing: 10) {
+                    Button("Guardar otra vez", systemImage: "icloud.and.arrow.up") { Task { await sync.push(item) } }
+                        .buttonStyle(.bordered)
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                }
             }
         }
         .disabled(sync.isScanning)

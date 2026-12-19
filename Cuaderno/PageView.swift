@@ -295,6 +295,11 @@ struct PageView: View {
                             .clipped()
                     }
 
+                    // Agenda: eventos del calendario escritos en su casilla.
+                    if let info = page.agenda, info.side != .cover {
+                        AgendaEventsLayer(page: page, info: info, pageSize: pageSize)
+                    }
+
                     MediaImagesLayer(
                         items: page.mediaItems.map { $0.id == liveMedia?.id ? liveMedia! : $0 },
                         size: pageSize
@@ -332,6 +337,11 @@ struct PageView: View {
 
                     if mode != .text {
                         MediaPlayLayer(items: page.mediaItems, size: pageSize) { playing = $0 }
+                    }
+
+                    // Agenda: cuadradito «+» junto a lo escrito en cada casilla.
+                    if let info = page.agenda, info.side != .cover {
+                        AgendaMarkersLayer(page: page, info: info, pageSize: pageSize)
                     }
                 }
             }

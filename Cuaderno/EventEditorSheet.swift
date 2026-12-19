@@ -56,19 +56,34 @@ struct EventEditorSheet: View {
     @State private var pendingDelete: EKEvent?
     @State private var saveFailed = false
 
+    /// Se llama con el evento ya guardado en el calendario.
+    private let onSaved: ((EKEvent) -> Void)?
+    /// Si se indica, cierra el editor en lugar de `dismiss` (cuando va en un panel lateral y no en una hoja).
+    private let onClose: (() -> Void)?
+
     init(start: Date, end: Date? = nil) {
         editing = nil
+        onSaved = nil
+        onClose = nil
         _draft = State(initialValue: EventDraft(start: start, end: end))
     }
 
-    init(draft: EventDraft) {
+    init(draft: EventDraft, onSaved: ((EKEvent) -> Void)? = nil, onClose: (() -> Void)? = nil) {
         editing = nil
+        self.onSaved = onSaved
+        self.onClose = onClose
         _draft = State(initialValue: draft)
     }
 
-    init(event: EKEvent) {
+    init(event: EKEvent, onSaved: ((EKEvent) -> Void)? = nil, onClose: (() -> Void)? = nil) {
         editing = event
+        self.onSaved = onSaved
+        self.onClose = onClose
         _draft = State(initialValue: EventDraft(event: event))
+    }
+
+    private func close() {
+        if let onClose { onClose() } else { dismiss() }
     }
 
     private var components: DatePickerComponents {
@@ -144,10 +159,15 @@ struct EventEditorSheet: View {
             .navigationTitle(editing == nil ? "Nueva entrada" : "Editar evento")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { close() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Guardar") {
-                        if agenda.save(draft, editing: editing) { dismiss() } else { saveFailed = true }
+                        if let saved = agenda.saveEvent(draft, editing: editing) {
+                            onSaved?(saved)
+                            close()
+                        } else {
+                            saveFailed = true
+                        }
                     }
                     .disabled(draft.title.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
@@ -159,7 +179,7 @@ struct EventEditorSheet: View {
                 // El final nunca queda antes del inicio.
                 if draft.end < new { draft.end = new }
             }
-            .eventDeletion($pendingDelete, onDeleted: { dismiss() }, onFailed: { saveFailed = true })
+            .eventDeletion($pendingDelete, onDeleted: { close() }, onFailed: { saveFailed = true })
             .alert("No se pudo hacer el cambio en el calendario", isPresented: $saveFailed) {
                 Button("Vale", role: .cancel) {}
             }

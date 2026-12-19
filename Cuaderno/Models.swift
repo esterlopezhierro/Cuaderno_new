@@ -111,6 +111,10 @@ struct NotePage: Identifiable, Codable, Hashable {
     var coverRaw: Bool?
     /// Imágenes y vídeos. Opcional por compatibilidad con `library.json` antiguos.
     var media: [MediaItem]?
+    /// Si la hoja es de una agenda: de qué mes es y qué lado. Opcional por compatibilidad.
+    var agenda: AgendaPageInfo?
+    /// Entradas de la agenda ya enviadas al calendario desde lo escrito en esta hoja.
+    var agendaLinks: [AgendaLink]?
 
     var mediaItems: [MediaItem] { media ?? [] }
     var isCover: Bool { coverRaw ?? false }

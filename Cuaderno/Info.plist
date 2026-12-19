@@ -3,6 +3,6 @@
 <plist version="1.0">
 <dict>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>Para la agenda </string>
+	<string>Para crear en tu calendario los eventos que escribes en la agenda, y comprobar que siguen ahí.</string>
 </dict>
 </plist>

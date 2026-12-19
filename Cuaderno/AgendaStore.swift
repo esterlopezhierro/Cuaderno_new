@@ -225,8 +225,13 @@ final class AgendaStore: ObservableObject {
     /// Crea un evento nuevo, o actualiza `editing` si se indica. Devuelve `false` si no se pudo guardar.
     @discardableResult
     func save(_ draft: EventDraft, editing: EKEvent? = nil) -> Bool {
+        saveEvent(draft, editing: editing) != nil
+    }
+
+    /// Como `save`, pero devuelve el evento guardado (para enlazarlo con lo escrito en la agenda).
+    func saveEvent(_ draft: EventDraft, editing: EKEvent? = nil) -> EKEvent? {
         let title = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard access == .granted, !title.isEmpty else { return false }
+        guard access == .granted, !title.isEmpty else { return nil }
 
         let event = editing ?? EKEvent(eventStore: eventStore)
         let oldKeys = editing.map(keys) ?? []
@@ -234,7 +239,7 @@ final class AgendaStore: ObservableObject {
         if let target = chosen ?? (editing == nil ? writeCalendar : nil) {
             if event.calendar?.calendarIdentifier != target.calendarIdentifier { event.calendar = target }
         }
-        guard event.calendar != nil else { return false }
+        guard event.calendar != nil else { return nil }
 
         event.title = title
         let place = draft.location.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -261,10 +266,16 @@ final class AgendaStore: ObservableObject {
             preferences.setColor(draft.colorHex, for: keys(event))
             preferences.setVisible(true, event.calendar.calendarIdentifier)
             reload()
-            return true
+            return event
         } catch {
-            return false
+            return nil
         }
+    }
+
+    /// El evento con ese identificador, si sigue existiendo en el calendario.
+    func event(id: String) -> EKEvent? {
+        guard access == .granted else { return nil }
+        return eventStore.event(withIdentifier: id)
     }
 
     @discardableResult
