@@ -2,6 +2,7 @@ import SwiftUI
 import Combine
 import UniformTypeIdentifiers
 import CoreSpotlight
+import PhotosUI
 
 /// Pantalla principal: estantería con todos los cuadernos.
 struct LibraryView: View {
@@ -19,6 +20,9 @@ struct LibraryView: View {
 
     @State private var showNewSheet = false
     @State private var showNewAgenda = false
+    @State private var coverTarget: UUID?
+    @State private var showCoverPicker = false
+    @State private var coverItem: PhotosPickerItem?
     @State private var createdAgenda: UUID?
     @State private var showPDFImporter = false
     @State private var showArchiveImporter = false
@@ -84,13 +88,6 @@ struct LibraryView: View {
             }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    NavigationLink {
-                        AgendaView()
-                    } label: {
-                        Label("Agenda", systemImage: "calendar")
-                    }
-                }
-                ToolbarItem(placement: .topBarLeading) {
                     Button("Nueva agenda", systemImage: "calendar.badge.plus") { showNewAgenda = true }
                 }
                 ToolbarItem(placement: .primaryAction) {
@@ -118,6 +115,17 @@ struct LibraryView: View {
             }
             .sheet(isPresented: $showNewSheet) {
                 NewNotebookSheet(initialCategory: currentCategory)
+            }
+            .photosPicker(isPresented: $showCoverPicker, selection: $coverItem, matching: .images)
+            .onChange(of: coverItem) { _, item in
+                guard let item, let id = coverTarget else { return }
+                Task {
+                    if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) {
+                        store.setCoverPhoto(image, notebook: id)
+                    }
+                    coverItem = nil
+                    coverTarget = nil
+                }
             }
             // El cuaderno nuevo se abre en `onDismiss`, cuando la hoja ya se ha cerrado del todo:
             // abrirlo mientras se cierra la dejaba colgada en pantalla.
@@ -468,6 +476,15 @@ struct LibraryView: View {
                     prompt = .newCategory(moving: nb.id)
                 }
             }
+            Button("Poner foto en la portada…", systemImage: "photo") {
+                coverTarget = nb.id
+                showCoverPicker = true
+            }
+            if nb.coverImage != nil {
+                Button("Quitar la foto de la portada", systemImage: "photo.badge.minus") {
+                    store.setCoverPhoto(nil, notebook: nb.id)
+                }
+            }
             Menu("Color de portada", systemImage: "paintpalette") {
                 ForEach(Palette.colors.indices, id: \.self) { i in
                     Button(Palette.names[i]) { store.setNotebookColor(nb.id, i) }
@@ -517,6 +534,7 @@ struct LibraryView: View {
 // MARK: - Portada
 
 struct NotebookCoverView: View {
+    @EnvironmentObject private var store: LibraryStore
     let notebook: Notebook
 
     var body: some View {
@@ -528,6 +546,17 @@ struct NotebookCoverView: View {
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
+                // Foto de la galería: llena la portada y se oscurece abajo para que se lea el título.
+                if let name = notebook.coverImage, let photo = store.coverPhoto(name) {
+                    GeometryReader { proxy in
+                        Image(uiImage: photo)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: proxy.size.width, height: proxy.size.height)
+                            .clipped()
+                    }
+                    LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
+                }
                 Rectangle()
                     .fill(Color.black.opacity(0.18))
                     .frame(width: 16)

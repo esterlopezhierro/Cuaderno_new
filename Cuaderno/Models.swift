@@ -166,6 +166,8 @@ struct Notebook: Identifiable, Codable, Hashable {
     var languageCode: String?
     /// Contraseña del cuaderno; nil = sin proteger.
     var lock: NotebookLock?
+    /// Foto de la portada (fichero en la carpeta `covers`); nil = solo color. Opcional por compatibilidad.
+    var coverImage: String?
 
     var pageLayout: PageLayout { pageLayoutRaw ?? .single }
 

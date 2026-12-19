@@ -187,6 +187,13 @@ struct AgendaPageArt: View {
         let labelY = g.gridRect.minY - g.labelsHeight / 2
         return ZStack(alignment: .topLeading) {
             Canvas { context, _ in
+                // Sábado y domingo, con la casilla un poco más grisácea.
+                for column in 0..<AgendaGeometry.columns {
+                    guard let weekday = info.weekdayIndex(column: column), weekday >= 5 else { continue }
+                    for row in 0..<AgendaGeometry.rows {
+                        context.fill(Path(g.cellRect(row: row, column: column)), with: .color(Color(white: 0.93)))
+                    }
+                }
                 var path = Path()
                 for r in 0...AgendaGeometry.rows {
                     let y = g.gridRect.minY + CGFloat(r) * g.rowHeight
@@ -334,13 +341,28 @@ extension LibraryStore {
         return nb.id
     }
 
+    /// Quita el cuadradito «+» de lo escrito en `rect`: esa nota no va al calendario.
+    func ignoreAgendaEntry(page pageID: UUID, rect: CGRect) {
+        for ni in notebooks.indices {
+            for si in notebooks[ni].sections.indices {
+                guard let pi = notebooks[ni].sections[si].pages.firstIndex(where: { $0.id == pageID }) else { continue }
+                var links = notebooks[ni].sections[si].pages[pi].agendaLinks ?? []
+                // Si estaba enlazada a un evento, solo se quita la marca; el evento se queda en el calendario.
+                links.removeAll { $0.rect.intersects(rect.insetBy(dx: -4, dy: -4)) }
+                links.append(AgendaLink(rect: rect, eventID: ""))
+                notebooks[ni].sections[si].pages[pi].agendaLinks = links
+                return
+            }
+        }
+    }
+
     /// Anota que lo escrito en `rect` de una hoja ya es el evento `eventID`.
     func linkAgendaEntry(page pageID: UUID, rect: CGRect, eventID: String, replacing linkID: UUID?) {
         for ni in notebooks.indices {
             for si in notebooks[ni].sections.indices {
                 guard let pi = notebooks[ni].sections[si].pages.firstIndex(where: { $0.id == pageID }) else { continue }
                 var links = notebooks[ni].sections[si].pages[pi].agendaLinks ?? []
-                links.removeAll { $0.id == linkID || $0.eventID == eventID }
+                links.removeAll { $0.id == linkID || $0.eventID == eventID || ($0.eventID.isEmpty && $0.rect.intersects(rect)) }
                 links.append(AgendaLink(rect: rect, eventID: eventID))
                 notebooks[ni].sections[si].pages[pi].agendaLinks = links
                 return
@@ -359,7 +381,7 @@ struct AgendaInkEntry: Identifiable {
     var textStrokes: [PKStroke]
     var start: Date
     var end: Date
-    /// Dónde va el cuadradito «+».
+    /// Dónde va el cuadradito «+» (a la izquierda de lo escrito).
     var markerCenter: CGPoint
 
     var id: String { "\(Int(rect.minX / 4))-\(Int(rect.minY / 4))" }
@@ -437,7 +459,7 @@ enum AgendaInk {
             for j in span.ticks { rect = rect.union(boxes[j]) }
             if let textBox { rect = rect.union(textBox) }
             let anchor = textBox ?? line
-            let center = CGPoint(x: anchor.maxX + 18, y: textBox == nil ? line.midY - 18 : anchor.midY)
+            let center = CGPoint(x: anchor.minX - 18, y: textBox == nil ? line.midY - 18 : anchor.midY)
             result.append(AgendaInkEntry(
                 rect: rect,
                 textStrokes: span.text.sorted().map { strokes[$0] },
@@ -474,7 +496,7 @@ enum AgendaInk {
             let probe = CGPoint(x: boxes[first].midX, y: boxes[first].midY)
             guard let hit = date(at: probe) else { continue }
             let cellRect = g.cellRect(row: hit.cell.row, column: hit.cell.column)
-            let center = CGPoint(x: rect.maxX + 18, y: rect.height < 44 ? rect.midY : rect.minY + 14)
+            let center = CGPoint(x: rect.minX - 18, y: rect.height < 44 ? rect.midY : rect.minY + 14)
             result.append(AgendaInkEntry(
                 rect: rect,
                 textStrokes: indices.sorted().map { strokes[$0] },
@@ -585,7 +607,7 @@ struct AgendaMarkersLayer: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            ForEach(entries) { entry in
+            ForEach(entries.filter { !isIgnored($0) }) { entry in
                 let link = linkedEntry(entry)
                 Button {
                     tap(entry, link: link)
@@ -595,6 +617,12 @@ struct AgendaMarkersLayer: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                // Mantén pulsado el cuadradito para quitarlo: esa nota no va al calendario.
+                .contextMenu {
+                    Button(link == nil ? "No añadir al calendario" : "Quitar la marca", systemImage: "xmark.circle") {
+                        store.ignoreAgendaEntry(page: page.id, rect: entry.rect)
+                    }
+                }
                 .offset(x: entry.markerCenter.x - 22, y: entry.markerCenter.y - 22)
             }
         }
@@ -606,6 +634,12 @@ struct AgendaMarkersLayer: View {
             entries = AgendaInk.entries(in: store.loadDrawing(page.id), info: info, size: pageSize)
             loaded = true
         }
+    }
+
+    /// Entradas a las que se les quitó el cuadradito (se guardan como enlaces sin evento).
+    private func isIgnored(_ entry: AgendaInkEntry) -> Bool {
+        let probe = entry.rect.insetBy(dx: -4, dy: -4)
+        return (page.agendaLinks ?? []).contains { $0.eventID.isEmpty && $0.rect.intersects(probe) }
     }
 
     /// El enlace de esta entrada, si el evento sigue existiendo en el calendario.
